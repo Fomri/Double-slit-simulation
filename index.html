@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ניסוי שני הסדקים עם לייזר — סימולציה אינטראקטיבית</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Heebo (Hebrew) & JetBrains Mono (Numbers) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Heebo', 'Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            lab: {
+              bg: '#090b10',
+              card: '#11151d',
+              cardHover: '#161b26',
+              border: '#232a38',
+              accent: '#38bdf8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #090b10;
+      color: #e2e8f0;
+      font-family: 'Heebo', sans-serif;
+    }
+    /* Custom sleek range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--thumb-color, #38bdf8);
+      border: 2px solid #0f172a;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--thumb-color, #38bdf8);
+      border: 2px solid #0f172a;
+      cursor: pointer;
+    }
+    .canvas-container {
+      position: relative;
+      width: 100%;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .ltr-num {
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Subtle grid background for header */
+    .lab-grid {
+      background-image: linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px),
+                        linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+  </style>
+</head>
+<body class="min-h-screen lab-grid antialiased selection:bg-sky-500/30 selection:text-sky-100">
+
+  <!-- Main Wrapper -->
+  <div class="max-w-7xl mx-auto px-3 sm:px-5 lg:px-6 py-4 sm:py-6 space-y-5">
+
+    <!-- Header -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-lab-card border border-lab-border rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div class="flex items-start sm:items-center gap-3.5">
+        <div id="laserBadge" class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border border-white/10 shadow-lg" style="background: rgba(255,40,40,0.18);">
+          <svg class="w-6 h-6" id="laserIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M19.07 4.93l-2.83 2.83M7.76 16.24l-2.83 2.83" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">ניסוי שני הסדקים עם לייזר</h1>
+          <p class="text-xs sm:text-sm text-slate-400">מעבדת התאבכות ועקיפה אינטראקטיבית — כולל תמיכה במקרי קצה (<span class="ltr-num">a ≥ d</span>)</p>
+        </div>
+      </div>
+
+      <!-- Quick Presets -->
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs text-slate-400 ml-1">מצבים מוכנים:</span>
+        <button id="presetNormal" type="button"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 active:scale-[0.98] transition cursor-pointer">
+          שקופית תקינה (<span class="ltr-num">a=0.013, d=0.06</span>)
+        </button>
+        <button id="presetSlide6" type="button"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 active:scale-[0.98] transition cursor-pointer">
+          שקופית #6 (<span class="ltr-num">a=0.37, d=0.19</span>)
+        </button>
+      </div>
+    </header>
+
+    <!-- Overlap Warning Banner (Shown dynamically when a >= d in double-slit modes) -->
+    <div id="overlapBanner" class="hidden rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 shadow-lg">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+              <line x1="12" y1="9" x2="12" y2="13"/>
+              <line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+          </div>
+          <div class="text-sm text-amber-100/90 leading-relaxed">
+            <strong class="text-amber-300 font-semibold">שים לב — חפיפה פיזיקלית בין הסדקים (<span class="ltr-num">a ≥ d</span>):</strong>
+            מכיוון שרוחב הסדק <span id="warnA" class="ltr-num font-semibold text-white"></span> מ"מ גדול או שווה למרחק בין המרכזים <span id="warnD" class="ltr-num font-semibold text-white"></span> מ"מ,
+            שני הסדקים מתמזגים פיזית לפתח רחב אחד ברוחב כולל של <span id="warnSum" class="ltr-num font-semibold text-amber-200"></span> מ"מ (ללא מחיצה אטומה ביניהם).
+          </div>
+        </div>
+        <!-- Toggle between Physical merged aperture and Pure Math Fraunhofer -->
+        <div class="flex items-center gap-1.5 bg-slate-900/70 p-1 rounded-xl border border-amber-500/30 shrink-0 self-start lg:self-center">
+          <button id="overlapPhysicalBtn" type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer bg-amber-500 text-slate-950 shadow">
+            פיזיקלי (סדק מאוחד)
+          </button>
+          <button id="overlapMathBtn" type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-slate-300 hover:text-white">
+            מתמטי (נוסחת Fraunhofer טהורה)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Layout Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Controls Panel (Right side in RTL) -->
+      <aside class="lg:col-span-4 space-y-4">
+
+        <!-- Experiment Mode Toggle -->
+        <section class="bg-lab-card border border-lab-border rounded-2xl p-4 space-y-3 shadow-lg">
+          <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            מצב הניסוי
+          </h2>
+          <div class="grid grid-cols-1 gap-2">
+            <button data-mode="double" type="button"
+              class="mode-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-medium border transition cursor-pointer bg-sky-500/20 border-sky-400/50 text-sky-200">
+              <div class="flex items-center justify-between">
+                <span>שני סדקים (התאבכות מלאה)</span>
+                <span class="text-[11px] opacity-75">בלי גלאי</span>
+              </div>
+            </button>
+            <button data-mode="single" type="button"
+              class="mode-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-medium border transition cursor-pointer bg-slate-900/50 border-lab-border text-slate-300 hover:border-slate-600">
+              <div class="flex items-center justify-between">
+                <span>סדק בודד (עקיפה בלבד)</span>
+                <span class="text-[11px] opacity-75">חסימת סדק</span>
+              </div>
+            </button>
+            <button data-mode="whichway" type="button"
+              class="mode-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-medium border transition cursor-pointer bg-slate-900/50 border-lab-border text-slate-300 hover:border-slate-600">
+              <div class="flex items-center justify-between">
+                <span>עם גלאי / מקטבים מאונכים</span>
+                <span class="text-[11px] opacity-75">ללא התאבכות</span>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        <!-- Parameters Panel -->
+        <section class="bg-lab-card border border-lab-border rounded-2xl p-4 space-y-4 shadow-lg">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+              פרמטרים (ניתן להקליד כל ערך)
+            </h2>
+            <span class="text-[11px] text-slate-500">עדכון בזמן אמת</span>
+          </div>
+
+          <!-- Slit Width a -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="inputA" class="text-xs sm:text-sm text-slate-300">
+                רוחב הסדק <span class="ltr-num text-sky-300 font-semibold">a</span> (מ"מ)
+              </label>
+              <input id="inputA" type="number" step="any" min="0.0001" value="0.013"
+                class="w-24 ltr-num text-sm bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white focus:outline-none focus:border-sky-400 text-center" />
+            </div>
+            <input id="sliderA" type="range" min="0.001" max="1.0" step="0.001" value="0.013" class="w-full" />
+          </div>
+
+          <!-- Slit Separation d -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="inputD" class="text-xs sm:text-sm text-slate-300">
+                מרווח בין מרכזי הסדקים <span class="ltr-num text-sky-300 font-semibold">d</span> (מ"מ)
+              </label>
+              <input id="inputD" type="number" step="any" min="0.0001" value="0.06"
+                class="w-24 ltr-num text-sm bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white focus:outline-none focus:border-sky-400 text-center" />
+            </div>
+            <input id="sliderD" type="range" min="0.001" max="2.0" step="0.001" value="0.06" class="w-full" />
+          </div>
+
+          <!-- Wavelength λ -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="inputLambda" class="text-xs sm:text-sm text-slate-300">
+                אורך גל <span class="ltr-num text-sky-300 font-semibold">λ</span> (ננומטר)
+              </label>
+              <div class="flex items-center gap-2">
+                <span id="colorSwatch" class="w-4 h-4 rounded-full border border-white/20 shrink-0"></span>
+                <input id="inputLambda" type="number" step="1" min="200" max="1500" value="650"
+                  class="w-20 ltr-num text-sm bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-white focus:outline-none focus:border-sky-400 text-center" />
+              </div>
+            </div>
+            <input id="sliderLambda" type="range" min="380" max="750" step="1" value="650" class="w-full" />
+            <div class="h-1.5 w-full rounded-full opacity-80"
+              style="background: linear-gradient(to right, #7c3aed, #2563eb, #06b6d4, #22c55e, #eab308, #f97316, #ef4444, #991b1b);"></div>
+          </div>
+
+          <!-- Screen Distance L -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="inputL" class="text-xs sm:text-sm text-slate-300">
+                מרחק למסך <span class="ltr-num text-sky-300 font-semibold">L</span> (מטר)
+              </label>
+              <input id="inputL" type="number" step="any" min="0.01" value="1.0"
+                class="w-24 ltr-num text-sm bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white focus:outline-none focus:border-sky-400 text-center" />
+            </div>
+            <input id="sliderL" type="range" min="0.1" max="5.0" step="0.05" value="1.0" class="w-full" />
+          </div>
+
+          <hr class="border-lab-border" />
+
+          <!-- Display Controls: Screen Width Zoom & Brightness -->
+          <div class="space-y-3 pt-1">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs text-slate-300">
+                <span>רוחב תצוגת המסך (זום)</span>
+                <span class="ltr-num text-slate-400"><span id="viewWidthLabel">80</span> mm</span>
+              </div>
+              <input id="sliderViewWidth" type="range" min="10" max="300" step="5" value="80" class="w-full" />
+            </div>
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs text-slate-300">
+                <span>בהירות / גמא של המסך</span>
+                <span class="ltr-num text-slate-400"><span id="brightnessLabel">1.6</span>x</span>
+              </div>
+              <input id="sliderBrightness" type="range" min="0.5" max="3.5" step="0.1" value="1.6" class="w-full" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Calculated Readouts -->
+        <section class="bg-lab-card border border-lab-border rounded-2xl p-4 space-y-3 shadow-lg">
+          <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            חישובים בזמן אמת
+          </h2>
+          <div class="grid grid-cols-1 gap-2.5">
+            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
+              <div>
+                <div class="text-xs text-slate-400">מרווח בין פסי התאבכות</div>
+                <div class="text-[11px] text-slate-500 ltr-num">Δy = λL / d</div>
+              </div>
+              <div class="text-base sm:text-lg font-semibold text-white ltr-num">
+                <span id="readoutDy">10.83</span> <span class="text-xs text-slate-400 font-normal">mm</span>
+              </div>
+            </div>
+            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
+              <div>
+                <div class="text-xs text-slate-400">רוחב מעטפת העקיפה המרכזית</div>
+                <div class="text-[11px] text-slate-500 ltr-num">w = 2λL / a</div>
+              </div>
+              <div class="text-base sm:text-lg font-semibold text-white ltr-num">
+                <span id="readoutW">100.0</span> <span class="text-xs text-slate-400 font-normal">mm</span>
+              </div>
+            </div>
+            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
+              <div>
+                <div class="text-xs text-slate-400">מספר פסים משוער במרכז</div>
+                <div class="text-[11px] text-slate-500 ltr-num">N ≈ 2d / a</div>
+              </div>
+              <div class="text-base sm:text-lg font-semibold text-white ltr-num">
+                <span id="readoutN">9.2</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </aside>
+
+      <!-- Visualizations Column (Left side in RTL) -->
+      <main class="lg:col-span-8 space-y-5">
+
+        <!-- 1. Realistic Screen Pattern -->
+        <section class="bg-lab-card border border-lab-border rounded-2xl p-4 sm:p-5 shadow-lg space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold text-white">תבנית האור על המסך (הקרנה אופקית)</h2>
+              <p class="text-xs text-slate-400" id="screenSubtitle">התאבכות מלאה של שני סדקים בתוך מעטפת עקיפה</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs text-slate-400 bg-slate-900/70 px-3 py-1.5 rounded-lg border border-slate-800">
+              <span>ציר רוחבי:</span>
+              <span class="ltr-num text-slate-200"><span id="rulerRangeLabel">-40 .. +40</span> mm</span>
+            </div>
+          </div>
+
+          <div class="rounded-xl overflow-hidden border border-slate-800 bg-black shadow-inner">
+            <div class="canvas-container h-32 sm:h-40">
+              <canvas id="screenCanvas"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Live Intensity Graph -->
+        <section class="bg-lab-card border border-lab-border rounded-2xl p-4 sm:p-5 shadow-lg space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold text-white">גרף עוצמת האור <span class="ltr-num text-slate-400 font-normal">I(y)</span></h2>
+              <p class="text-xs text-slate-400">השוואה בין העוצמה המלאה לבין מעטפת העקיפה של סדק בודד</p>
+            </div>
+            <div class="flex items-center gap-4 text-xs">
+              <div class="flex items-center gap-1.5 text-slate-300">
+                <span id="legendSolid" class="w-4 h-0.5 rounded-full bg-red-500"></span>
+                <span>עוצמה בפועל</span>
+              </div>
+              <div class="flex items-center gap-1.5 text-slate-400">
+                <span class="w-4 border-t-2 border-dashed border-slate-400"></span>
+                <span>מעטפת עקיפה</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-xl overflow-hidden border border-slate-800 bg-[#0b0e14]">
+            <div class="canvas-container h-56 sm:h-64">
+              <canvas id="graphCanvas"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Slit Geometry Cross-Section -->
+        <section class="bg-lab-card border border-lab-border rounded-2xl p-4 sm:p-5 shadow-lg space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold text-white">חתך גיאומטרי של השקופית (לפי יחס אמיתי)</h2>
+              <p class="text-xs text-slate-400" id="slitGeoSubtitle">הדמיית רוחב הסדקים <span class="ltr-num">a</span> והמרווח ביניהם <span class="ltr-num">d</span></p>
+            </div>
+            <span id="geoStatusBadge" class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              שני סדקים נפרדים
+            </span>
+          </div>
+
+          <div class="rounded-xl overflow-hidden border border-slate-800 bg-[#0b0e14]">
+            <div class="canvas-container h-36 sm:h-40">
+              <canvas id="slitCanvas"></canvas>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <footer class="text-center text-xs text-slate-500 pt-2 pb-4">
+      סימולציית אופטיקה פיזיקלית ללימוד ניסוי יאנג — חישובי פראונהופר (<span class="ltr-num">Fraunhofer</span>) בזמן אמת
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. State & DOM References
+    // =========================================================
+    const state = {
+      a: 0.013,         // slit width (mm)
+      d: 0.06,          // slit separation center-to-center (mm)
+      lambda: 650,      // wavelength (nm)
+      L: 1.0,           // screen distance (m)
+      mode: 'double',   // 'double' | 'single' | 'whichway'
+      overlapMode: 'physical', // 'physical' | 'math'
+      viewWidthMm: 80,  // full width shown on screen & graph (mm)
+      brightness: 1.6   // gamma/brightness multiplier
+    };
+
+    const el = {
+      inputA: document.getElementById('inputA'),
+      sliderA: document.getElementById('sliderA'),
+      inputD: document.getElementById('inputD'),
+      sliderD: document.getElementById('sliderD'),
+      inputLambda: document.getElementById('inputLambda'),
+      sliderLambda: document.getElementById('sliderLambda'),
+      inputL: document.getElementById('inputL'),
+      sliderL: document.getElementById('sliderL'),
+      sliderViewWidth: document.getElementById('sliderViewWidth'),
+      sliderBrightness: document.getElementById('sliderBrightness'),
+      viewWidthLabel: document.getElementById('viewWidthLabel'),
+      brightnessLabel: document.getElementById('brightnessLabel'),
+      rulerRangeLabel: document.getElementById('rulerRangeLabel'),
+      colorSwatch: document.getElementById('colorSwatch'),
+      laserBadge: document.getElementById('laserBadge'),
+      laserIcon: document.getElementById('laserIcon'),
+      legendSolid: document.getElementById('legendSolid'),
+      readoutDy: document.getElementById('readoutDy'),
+      readoutW: document.getElementById('readoutW'),
+      readoutN: document.getElementById('readoutN'),
+      overlapBanner: document.getElementById('overlapBanner'),
+      warnA: document.getElementById('warnA'),
+      warnD: document.getElementById('warnD'),
+      warnSum: document.getElementById('warnSum'),
+      overlapPhysicalBtn: document.getElementById('overlapPhysicalBtn'),
+      overlapMathBtn: document.getElementById('overlapMathBtn'),
+      screenSubtitle: document.getElementById('screenSubtitle'),
+      geoStatusBadge: document.getElementById('geoStatusBadge'),
+      presetNormal: document.getElementById('presetNormal'),
+      presetSlide6: document.getElementById('presetSlide6'),
+      screenCanvas: document.getElementById('screenCanvas'),
+      graphCanvas: document.getElementById('graphCanvas'),
+      slitCanvas: document.getElementById('slitCanvas'),
+      modeBtns: Array.from(document.querySelectorAll('.mode-btn'))
+    };
+
+    // =========================================================
+    // 2. Physics & Color Utilities
+    // =========================================================
+
+    /**
+     * Converts wavelength in nm (380-780 visible spectrum) to approximate RGB [0-255].
+     * Uses piecewise linear attenuation near UV/IR boundaries.
+     */
+    function wavelengthToRGB(wl) {
+      let r = 0, g = 0, b = 0;
+      if (wl >= 380 && wl < 440) {
+        r = -(wl - 440) / (440 - 380); g = 0; b = 1;
+      } else if (wl >= 440 && wl < 490) {
+        r = 0; g = (wl - 440) / (490 - 440); b = 1;
+      } else if (wl >= 490 && wl < 510) {
+        r = 0; g = 1; b = -(wl - 510) / (510 - 490);
+      } else if (wl >= 510 && wl < 580) {
+        r = (wl - 510) / (580 - 510); g = 1; b = 0;
+      } else if (wl >= 580 && wl < 645) {
+        r = 1; g = -(wl - 645) / (645 - 580); b = 0;
+      } else if (wl >= 645 && wl <= 780) {
+        r = 1; g = 0; b = 0;
+      } else if (wl < 380) {
+        // UV representation (soft violet)
+        r = 0.55; g = 0.15; b = 0.9;
+      } else {
+        // IR representation (deep crimson)
+        r = 0.85; g = 0.08; b = 0.08;
+      }
+
+      // Edge intensity factor
+      let factor = 1.0;
+      if (wl >= 380 && wl < 420) {
+        factor = 0.35 + 0.65 * (wl - 380) / (420 - 380);
+      } else if (wl > 700 && wl <= 780) {
+        factor = 0.35 + 0.65 * (780 - wl) / (780 - 700);
+      } else if (wl < 380 || wl > 780) {
+        factor = 0.7;
+      }
+
+      const gamma = 0.8;
+      const toByte = (c) => c === 0 ? 0 : Math.round(255 * Math.pow(c * factor, gamma));
+      return { r: toByte(r), g: toByte(g), b: toByte(b) };
+    }
+
+    function sinc(x) {
+      if (Math.abs(x) < 1e-9) return 1.0;
+      return Math.sin(x) / x;
+    }
+
+    /**
+     * Evaluates normalized intensity I(y) and diffraction envelope env(y) at screen position yMm.
+     */
+    function computeIntensity(yMm) {
+      const lambdaMm = state.lambda * 1e-6; // nm -> mm
+      const LMm = state.L * 1000;           // m -> mm
+      const sinTheta = yMm / Math.sqrt(LMm * LMm + yMm * yMm);
+
+      const isOverlapping = state.a >= state.d && state.mode !== 'single';
+      const effectiveA = (isOverlapping && state.overlapMode === 'physical')
+        ? (state.a + state.d)
+        : state.a;
+
+      const beta = (Math.PI * effectiveA * sinTheta) / lambdaMm;
+      const env = Math.pow(sinc(beta), 2);
+
+      if (state.mode === 'single') {
+        return { intensity: env, envelope: env };
+      }
+
+      if (isOverlapping && state.overlapMode === 'physical') {
+        // Physically merged into a single wider aperture of width (a + d)
+        return { intensity: env, envelope: env };
+      }
+
+      if (state.mode === 'whichway') {
+        // Sum of intensities of two independent slits -> no interference fringes
+        return { intensity: env, envelope: env };
+      }
+
+      // Full double slit interference
+      const alpha = (Math.PI * state.d * sinTheta) / lambdaMm;
+      const interference = Math.pow(Math.cos(alpha), 2);
+      return { intensity: env * interference, envelope: env };
+    }
+
+    // =========================================================
+    // 3. Canvas Resize Helper (HiDPI crisp rendering)
+    // =========================================================
+    function prepCanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(100, Math.floor(rect.width));
+      const h = Math.max(60, Math.floor(rect.height));
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w, h };
+    }
+
+    // =========================================================
+    // 4. Renderers
+    // =========================================================
+    function renderScreen(rgb) {
+      const { ctx, w, h } = prepCanvas(el.screenCanvas);
+      ctx.fillStyle = '#040507';
+      ctx.fillRect(0, 0, w, h);
+
+      const rulerH = 26;
+      const beamH = h - rulerH;
+      const halfW = state.viewWidthMm / 2;
+
+      // Draw pixel columns across beam area
+      const imgData = ctx.createImageData(w, 1);
+      for (let x = 0; x < w; x++) {
+        const yMm = -halfW + (x / (w - 1)) * state.viewWidthMm;
+        const { intensity } = computeIntensity(yMm);
+        // Apply brightness & gentle perceptual gamma so faint outer fringes are visible
+        const vis = Math.min(1, Math.pow(intensity * state.brightness, 0.55));
+        const idx = x * 4;
+        // Slight core white-out at very high intensity for realism
+        const whiteBoost = vis > 0.85 ? (vis - 0.85) * 2.2 : 0;
+        imgData.data[idx]     = Math.min(255, Math.round(rgb.r * vis + 255 * whiteBoost * 0.45));
+        imgData.data[idx + 1] = Math.min(255, Math.round(rgb.g * vis + 255 * whiteBoost * 0.45));
+        imgData.data[idx + 2] = Math.min(255, Math.round(rgb.b * vis + 255 * whiteBoost * 0.45));
+        imgData.data[idx + 3] = 255;
+      }
+
+      // Copy 1D row to offscreen strip and stretch vertically with a soft Gaussian vertical profile
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = 1;
+      off.getContext('2d').putImageData(imgData, 0, 0);
+
+      // Draw beam horizontally stretched
+      ctx.drawImage(off, 0, 0, w, beamH);
+
+      // Apply subtle vertical vignette to simulate real laser beam height
+      const grad = ctx.createLinearGradient(0, 0, 0, beamH);
+      grad.addColorStop(0, 'rgba(0,0,0,0.92)');
+      grad.addColorStop(0.28, 'rgba(0,0,0,0.22)');
+      grad.addColorStop(0.5, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.72, 'rgba(0,0,0,0.22)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.92)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, beamH);
+
+      // Draw millimeter ruler at the bottom
+      ctx.fillStyle = '#0d1118';
+      ctx.fillRect(0, beamH, w, rulerH);
+      ctx.strokeStyle = '#334155';
+      ctx.beginPath();
+      ctx.moveTo(0, beamH);
+      ctx.lineTo(w, beamH);
+      ctx.stroke();
+
+      const stepMm = pickTickStep(state.viewWidthMm, 8);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+
+      for (let mm = Math.ceil(-halfW / stepMm) * stepMm; mm <= halfW; mm += stepMm) {
+        const px = ((mm + halfW) / state.viewWidthMm) * w;
+        ctx.strokeStyle = mm === 0 ? '#e2e8f0' : '#475569';
+        ctx.beginPath();
+        ctx.moveTo(px, beamH);
+        ctx.lineTo(px, beamH + (mm === 0 ? 9 : 6));
+        ctx.stroke();
+        if (px > 18 && px < w - 18) {
+          ctx.fillStyle = mm === 0 ? '#f8fafc' : '#94a3b8';
+          const label = mm > 0 ? `+${mm}` : `${mm}`;
+          ctx.fillText(label, px, beamH + 9);
+        }
+      }
+    }
+
+    function renderGraph(rgb) {
+      const { ctx, w, h } = prepCanvas(el.graphCanvas);
+      ctx.fillStyle = '#0b0e14';
+      ctx.fillRect(0, 0, w, h);
+
+      const pad = { top: 18, right: 16, bottom: 28, left: 42 };
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+      const halfW = state.viewWidthMm / 2;
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.top + (i / 4) * plotH;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+      }
+
+      // Vertical tick grid
+      const stepMm = pickTickStep(state.viewWidthMm, 8);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let mm = Math.ceil(-halfW / stepMm) * stepMm; mm <= halfW; mm += stepMm) {
+        const x = pad.left + ((mm + halfW) / state.viewWidthMm) * plotW;
+        ctx.strokeStyle = mm === 0 ? 'rgba(226,232,240,0.28)' : 'rgba(148,163,184,0.08)';
+        ctx.beginPath();
+        ctx.moveTo(x, pad.top);
+        ctx.lineTo(x, pad.top + plotH);
+        ctx.stroke();
+        ctx.fillText(mm > 0 ? `+${mm}` : `${mm}`, x, pad.top + plotH + 8);
+      }
+
+      // Y-axis labels
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#64748b';
+      ctx.fillText('1.0', pad.left - 8, pad.top);
+      ctx.fillText('0.5', pad.left - 8, pad.top + plotH / 2);
+      ctx.fillText('0.0', pad.left - 8, pad.top + plotH);
+
+      const samples = Math.min(900, Math.max(400, Math.floor(plotW * 2)));
+
+      // Draw dashed diffraction envelope
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 0; i <= samples; i++) {
+        const yMm = -halfW + (i / samples) * state.viewWidthMm;
+        const { envelope } = computeIntensity(yMm);
+        const x = pad.left + (i / samples) * plotW;
+        const y = pad.top + plotH * (1 - envelope);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Draw filled intensity curve
+      ctx.beginPath();
+      ctx.moveTo(pad.left, pad.top + plotH);
+      for (let i = 0; i <= samples; i++) {
+        const yMm = -halfW + (i / samples) * state.viewWidthMm;
+        const { intensity } = computeIntensity(yMm);
+        const x = pad.left + (i / samples) * plotW;
+        const y = pad.top + plotH * (1 - intensity);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(pad.left + plotW, pad.top + plotH);
+      ctx.closePath();
+
+      const areaGrad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+      areaGrad.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},0.42)`);
+      areaGrad.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0.02)`);
+      ctx.fillStyle = areaGrad;
+      ctx.fill();
+
+      // Stroke intensity curve
+      ctx.strokeStyle = `rgb(${rgb.r},${rgb.g},${rgb.b})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i <= samples; i++) {
+        const yMm = -halfW + (i / samples) * state.viewWidthMm;
+        const { intensity } = computeIntensity(yMm);
+        const x = pad.left + (i / samples) * plotW;
+        const y = pad.top + plotH * (1 - intensity);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    function renderSlitGeometry(rgb) {
+      const { ctx, w, h } = prepCanvas(el.slitCanvas);
+      ctx.fillStyle = '#0b0e14';
+      ctx.fillRect(0, 0, w, h);
+
+      const centerX = w / 2;
+      const barY = h * 0.44;
+      const barH = 26;
+
+      // Determine scale so slits fit comfortably
+      const totalSpanMm = (state.mode === 'single')
+        ? state.a * 3.2
+        : Math.max(state.d + state.a, state.a * 1.4) * 1.85;
+      const pxPerMm = Math.min(w * 0.72 / Math.max(totalSpanMm, 0.001), 4000);
+
+      // Draw opaque mask plate
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(24, barY, w - 48, barH);
+      ctx.strokeStyle = '#334155';
+      ctx.strokeRect(24, barY, w - 48, barH);
+
+      const isOverlapping = state.a >= state.d && state.mode !== 'single';
+      const glowColor = `rgba(${rgb.r},${rgb.g},${rgb.b},0.85)`;
+      const fillColor = `rgba(${rgb.r},${rgb.g},${rgb.b},0.35)`;
+
+      if (state.mode === 'single') {
+        const aPx = Math.max(3, state.a * pxPerMm);
+        ctx.fillStyle = '#0b0e14';
+        ctx.fillRect(centerX - aPx / 2, barY - 1, aPx, barH + 2);
+        ctx.fillStyle = fillColor;
+        ctx.fillRect(centerX - aPx / 2, barY, aPx, barH);
+        drawDimBracket(ctx, centerX - aPx / 2, centerX + aPx / 2, barY + barH + 14, `a = ${state.a} mm`, '#38bdf8');
+      } else {
+        const aPx = Math.max(3, state.a * pxPerMm);
+        const dPx = state.d * pxPerMm;
+        const leftCenter = centerX - dPx / 2;
+        const rightCenter = centerX + dPx / 2;
+
+        if (isOverlapping) {
+          // Draw merged wide aperture
+          const mergedPx = (state.a + state.d) * pxPerMm;
+          ctx.fillStyle = '#0b0e14';
+          ctx.fillRect(centerX - mergedPx / 2, barY - 1, mergedPx, barH + 2);
+          ctx.fillStyle = fillColor;
+          ctx.fillRect(centerX - mergedPx / 2, barY, mergedPx, barH);
+
+          // Dashed outlines of the overlapping theoretical slits
+          ctx.save();
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(leftCenter - aPx / 2, barY + 2, aPx, barH - 4);
+          ctx.strokeRect(rightCenter - aPx / 2, barY + 2, aPx, barH - 4);
+          ctx.restore();
+
+          drawDimBracket(ctx, centerX - mergedPx / 2, centerX + mergedPx / 2, barY + barH + 14,
+            `פתח מאוחד ≈ ${(state.a + state.d).toFixed(3)} mm`, '#fbbf24');
+          drawDimBracket(ctx, leftCenter, rightCenter, barY - 14, `d = ${state.d} mm`, '#cbd5e1', true);
+        } else {
+          // Separate slits
+          ctx.fillStyle = '#0b0e14';
+          ctx.fillRect(leftCenter - aPx / 2, barY - 1, aPx, barH + 2);
+          ctx.fillRect(rightCenter - aPx / 2, barY - 1, aPx, barH + 2);
+          ctx.fillStyle = fillColor;
+          ctx.fillRect(leftCenter - aPx / 2, barY, aPx, barH);
+          ctx.fillRect(rightCenter - aPx / 2, barY, aPx, barH);
+
+          // Subtle center ticks
+          ctx.strokeStyle = glowColor;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(leftCenter - aPx / 2, barY, aPx, barH);
+          ctx.strokeRect(rightCenter - aPx / 2, barY, aPx, barH);
+
+          // If which-way mode, show tiny detector badges above slits
+          if (state.mode === 'whichway') {
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath(); ctx.arc(leftCenter, barY - 8, 4, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(rightCenter, barY - 8, 4, 0, Math.PI * 2); ctx.fill();
+          }
+
+          drawDimBracket(ctx, leftCenter, rightCenter, barY - 18, `d = ${state.d} mm`, '#e2e8f0', true);
+          drawDimBracket(ctx, rightCenter - aPx / 2, rightCenter + aPx / 2, barY + barH + 14, `a = ${state.a} mm`, '#38bdf8');
+        }
+      }
+    }
+
+    function drawDimBracket(ctx, x1, x2, y, label, color, labelAbove = false) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(x1, y);
+      ctx.lineTo(x2, y);
+      ctx.moveTo(x1, y - 4);
+      ctx.lineTo(x1, y + 4);
+      ctx.moveTo(x2, y - 4);
+      ctx.lineTo(x2, y + 4);
+      ctx.stroke();
+
+      ctx.font = '11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = labelAbove ? 'bottom' : 'top';
+      ctx.fillText(label, (x1 + x2) / 2, labelAbove ? y - 6 : y + 7);
+      ctx.restore();
+    }
+
+    function pickTickStep(span, targetTicks) {
+      const rough = span / targetTicks;
+      const pow10 = Math.pow(10, Math.floor(Math.log10(rough)));
+      const norm = rough / pow10;
+      if (norm <= 1.5) return pow10;
+      if (norm <= 3.5) return 2 * pow10;
+      if (norm <= 7.5) return 5 * pow10;
+      return 10 * pow10;
+    }
+
+    // =========================================================
+    // 5. Update UI & Render Loop
+    // =========================================================
+    function updateUI() {
+      const rgb = wavelengthToRGB(state.lambda);
+      const cssColor = `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
+
+      // Update wavelength accents
+      el.colorSwatch.style.backgroundColor = cssColor;
+      el.laserBadge.style.backgroundColor = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.16)`;
+      el.laserIcon.style.color = cssColor;
+      el.legendSolid.style.backgroundColor = cssColor;
+      document.documentElement.style.setProperty('--thumb-color', cssColor);
+
+      // Update labels
+      el.viewWidthLabel.textContent = state.viewWidthMm;
+      el.brightnessLabel.textContent = state.brightness.toFixed(1);
+      const halfW = state.viewWidthMm / 2;
+      el.rulerRangeLabel.textContent = `-${halfW} .. +${halfW}`;
+
+      // Calculated physics readouts
+      const lambdaMm = state.lambda * 1e-6;
+      const LMm = state.L * 1000;
+      const dy = (lambdaMm * LMm) / state.d;
+      const wEnv = (2 * lambdaMm * LMm) / state.a;
+      const N = (2 * state.d) / state.a;
+
+      el.readoutDy.textContent = isFinite(dy) ? dy.toFixed(dy < 1 ? 3 : 2) : '—';
+      el.readoutW.textContent = isFinite(wEnv) ? wEnv.toFixed(wEnv < 10 ? 2 : 1) : '—';
+      el.readoutN.textContent = isFinite(N) ? N.toFixed(1) : '—';
+
+      // Overlap warning logic
+      const isOverlapping = state.a >= state.d && state.mode !== 'single';
+      el.overlapBanner.classList.toggle('hidden', !isOverlapping);
+      if (isOverlapping) {
+        el.warnA.textContent = state.a;
+        el.warnD.textContent = state.d;
+        el.warnSum.textContent = (state.a + state.d).toFixed(3);
+        el.geoStatusBadge.textContent = 'חפיפה — סדקים מאוחדים';
+        el.geoStatusBadge.className = 'text-[11px] font-medium px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+      } else if (state.mode === 'single') {
+        el.geoStatusBadge.textContent = 'סדק בודד';
+        el.geoStatusBadge.className = 'text-[11px] font-medium px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30';
+      } else {
+        el.geoStatusBadge.textContent = 'שני סדקים נפרדים';
+        el.geoStatusBadge.className = 'text-[11px] font-medium px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      }
+
+      // Subtitle
+      if (state.mode === 'single') {
+        el.screenSubtitle.textContent = 'עקיפה של סדק בודד — ללא פסי התאבכות מהירים';
+      } else if (state.mode === 'whichway') {
+        el.screenSubtitle.textContent = 'מידע "איזה מסלול" / מקטבים מאונכים — סכום עוצמות ללא התאבכות';
+      } else if (isOverlapping && state.overlapMode === 'physical') {
+        el.screenSubtitle.textContent = `מצב פיזיקלי: סדק אחד מאוחד ברוחב ${(state.a + state.d).toFixed(3)} מ"מ`;
+      } else if (isOverlapping && state.overlapMode === 'math') {
+        el.screenSubtitle.textContent = 'מצב מתמטי: נוסחת Fraunhofer טהורה למרות החפיפה (a ≥ d)';
+      } else {
+        el.screenSubtitle.textContent = 'התאבכות מלאה של שני סדקים בתוך מעטפת עקיפה';
+      }
+
+      // Render canvases
+      renderScreen(rgb);
+      renderGraph(rgb);
+      renderSlitGeometry(rgb);
+    }
+
+    function setOverlapMode(mode) {
+      state.overlapMode = mode;
+      const isPhys = mode === 'physical';
+      el.overlapPhysicalBtn.className = isPhys
+        ? 'px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer bg-amber-500 text-slate-950 shadow'
+        : 'px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-slate-300 hover:text-white';
+      el.overlapMathBtn.className = !isPhys
+        ? 'px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer bg-amber-500 text-slate-950 shadow'
+        : 'px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-slate-300 hover:text-white';
+      updateUI();
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      el.modeBtns.forEach(btn => {
+        const active = btn.dataset.mode === mode;
+        btn.className = active
+          ? 'mode-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-medium border transition cursor-pointer bg-sky-500/20 border-sky-400/50 text-sky-200'
+          : 'mode-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-medium border transition cursor-pointer bg-slate-900/50 border-lab-border text-slate-300 hover:border-slate-600';
+      });
+      updateUI();
+    }
+
+    function applyPreset(a, d, lambda, L, viewWidthMm) {
+      state.a = a;
+      state.d = d;
+      state.lambda = lambda;
+      state.L = L;
+      state.viewWidthMm = viewWidthMm;
+
+      el.inputA.value = a;
+      el.sliderA.value = Math.min(Math.max(a, 0.001), 1.0);
+      el.inputD.value = d;
+      el.sliderD.value = Math.min(Math.max(d, 0.001), 2.0);
+      el.inputLambda.value = lambda;
+      el.sliderLambda.value = Math.min(Math.max(lambda, 380), 750);
+      el.inputL.value = L;
+      el.sliderL.value = Math.min(Math.max(L, 0.1), 5.0);
+      el.sliderViewWidth.value = viewWidthMm;
+
+      setMode('double');
+    }
+
+    // Bind sliders and number inputs bidirectionally
+    function bindParam(inputEl, sliderEl, key, minVal) {
+      sliderEl.addEventListener('input', () => {
+        const val = parseFloat(sliderEl.value);
+        if (!isNaN(val) && val > 0) {
+          state[key] = val;
+          inputEl.value = val;
+          updateUI();
+        }
+      });
+      inputEl.addEventListener('input', () => {
+        const val = parseFloat(inputEl.value);
+        if (!isNaN(val) && val >= minVal) {
+          state[key] = val;
+          sliderEl.value = Math.min(Math.max(val, parseFloat(sliderEl.min)), parseFloat(sliderEl.max));
+          updateUI();
+        }
+      });
+    }
+
+    bindParam(el.inputA, el.sliderA, 'a', 0.0001);
+    bindParam(el.inputD, el.sliderD, 'd', 0.0001);
+    bindParam(el.inputLambda, el.sliderLambda, 'lambda', 100);
+    bindParam(el.inputL, el.sliderL, 'L', 0.01);
+
+    el.sliderViewWidth.addEventListener('input', () => {
+      state.viewWidthMm = parseFloat(el.sliderViewWidth.value);
+      updateUI();
+    });
+    el.sliderBrightness.addEventListener('input', () => {
+      state.brightness = parseFloat(el.sliderBrightness.value);
+      updateUI();
+    });
+
+    el.modeBtns.forEach(btn => {
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    });
+
+    el.overlapPhysicalBtn.addEventListener('click', () => setOverlapMode('physical'));
+    el.overlapMathBtn.addEventListener('click', () => setOverlapMode('math'));
+
+    el.presetNormal.addEventListener('click', () => applyPreset(0.013, 0.06, 650, 1.0, 80));
+    el.presetSlide6.addEventListener('click', () => applyPreset(0.37, 0.19, 650, 1.0, 40));
+
+    window.addEventListener('resize', () => updateUI());
+
+    // Initial render
+    updateUI();
+  </script>
+</body>
+</html>
