@@ -305,7 +305,7 @@ function init3D(){
  if(!window.THREE){threeUnavailable=true;drawFallback3D();$('sceneStatus').textContent='מצב גיבוי פעיל · ספריית 3D לא נטענה';return}
  try{
  const canvas=$('threeView');renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;
- scene=new THREE.Scene();controlsTarget = new THREE.Vector(0, 0, 0.8);scene.background=new THREE.Color('#080d16');
+ scene=new THREE.Scene();controlsTarget = new THREE.Vector3(0, 0, 0.8);scene.background=new THREE.Color('#080d16');
  camera=new THREE.PerspectiveCamera(45,canvas.clientWidth/canvas.clientHeight,.01,100);camera.position.set(1.9,2.2,3.4);camera.lookAt(0,0,.8);
  scene.add(new THREE.HemisphereLight(0xbad7ff,0x172033,2));const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(2,4,1);scene.add(light);
  const grid=new THREE.GridHelper(3,30,0x334155,0x1e293b);grid.rotation.x=0;grid.position.y=-.65;scene.add(grid);
@@ -320,6 +320,9 @@ let radius = 4;
 let lastX = 0, lastY = 0, lastPinch = 0;
 
 canvas.style.touchAction = 'none';
+canvas.style.userSelect = 'none';
+canvas.style.webkitUserSelect = 'none';
+canvas.style.webkitTouchCallout = 'none';
 
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -444,7 +447,21 @@ function animate3D(){
  state.phase+=.012;
  renderer.render(scene,camera);
 }
-function resize3D(){if(!renderer){if(threeUnavailable)drawFallback3D();return;}const c=$('threeView');renderer.setSize(c.clientWidth,c.clientHeight,false);camera.aspect=c.clientWidth/c.clientHeight;camera.updateProjectionMatrix()}
+function resize3D(){
+    if(!renderer){
+        if(threeUnavailable) drawFallback3D();
+        return;
+    }
+
+    const c = $('threeView');
+
+    renderer.setSize(c.clientWidth, c.clientHeight, false);
+
+    camera.aspect = c.clientWidth / c.clientHeight;
+    camera.updateProjectionMatrix();
+
+    updateCamera();
+}
 function drawWave(){
  const c=$('waveCanvas'),ctx=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight,dpr=Math.min(devicePixelRatio,2);c.width=w*dpr;c.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#080d16';ctx.fillRect(0,0,w,h);
  const margin=24,usable=w-2*margin,zMax=Math.max(.3,state.screenDistance),scale=usable/zMax;
