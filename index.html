@@ -254,8 +254,51 @@ function renderEditor(){
  document.querySelectorAll('.slide-field').forEach(inp=>inp.addEventListener('input',()=>{s[inp.dataset.key]=num(inp.value);renderScene();diagnostics();drawWave();drawGraph()}));
  $('removeSelected').onclick=()=>{state.slides=state.slides.filter(x=>x.id!==s.id);state.selected=null;renderAll()};
 }
-let renderer,scene,camera,controlsTarget=new THREE.Vector3(0,0,0),objects=new Map(),laserGroup,beamMesh,screenMesh;
+let renderer=null,scene=null,camera=null,controlsTarget=null,objects=new Map(),laserGroup,beamMesh,screenMesh;
+let threeUnavailable=false;
+function drawFallback3D(){
+ const c=$('threeView'); if(!c)return;
+ const dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,c.clientWidth),h=Math.max(1,c.clientHeight);
+ if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr)}
+ const ctx=c.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
+ const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,'#172338');bg.addColorStop(1,'#070a10');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+ const rgb=colorRGB(state.lambda),col=rgbCss(rgb),mid=h*.54,originX=w*.12,scale=Math.min(w*.68/Math.max(.4,state.screenDistance),w*.68);
+ // Perspective floor grid
+ ctx.strokeStyle='rgba(100,130,165,.18)';ctx.lineWidth=1;
+ for(let i=0;i<13;i++){let y=mid+25+i*i*2.3;ctx.beginPath();ctx.moveTo(w*.04,y);ctx.lineTo(w*.96,y);ctx.stroke()}
+ for(let i=0;i<17;i++){let x=w*.04+i*w*.06;ctx.beginPath();ctx.moveTo(w*.5,mid-20);ctx.lineTo(x,h);ctx.stroke()}
+ // laser housing
+ ctx.fillStyle='#303b4d';ctx.strokeStyle='#8292a8';ctx.lineWidth=1.5;
+ ctx.fillRect(originX-28,mid-35,54,70);ctx.strokeRect(originX-28,mid-35,54,70);
+ ctx.fillStyle=col;ctx.beginPath();ctx.arc(originX+27,mid,5,0,Math.PI*2);ctx.fill();
+ const endX=Math.min(w*.91,originX+scale*state.screenDistance);
+ ctx.fillStyle=col;ctx.globalAlpha=.10;ctx.beginPath();ctx.moveTo(originX+30,mid-7);ctx.lineTo(endX,mid-42);ctx.lineTo(endX,mid+42);ctx.lineTo(originX+30,mid+7);ctx.closePath();ctx.fill();ctx.globalAlpha=1;
+ ctx.strokeStyle=col;ctx.globalAlpha=.65;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(originX+30,mid);ctx.lineTo(endX,mid);ctx.stroke();ctx.globalAlpha=1;
+ // optical slides
+ state.slides.forEach(s=>{
+  const x=originX+30+Math.max(0,s.z)*scale;const y=mid-s.y/10*25;
+  ctx.save();ctx.translate(x,y);ctx.rotate((s.rotation||0)*Math.PI/180);
+  ctx.fillStyle=s.id===state.selected?'rgba(56,189,248,.28)':'rgba(148,163,184,.22)';
+  ctx.strokeStyle=s.id===state.selected?'#38bdf8':'#94a3b8';ctx.lineWidth=2;
+  ctx.fillRect(-5,-42,10,84);ctx.strokeRect(-5,-42,10,84);
+  ctx.fillStyle='#02050a';
+  if(s.type==='single')ctx.fillRect(-7,-Math.max(2,s.height/10*25)/2,14,Math.max(4,s.height/10*25));
+  if(s.type==='double'){let a=Math.max(2,s.height/10*12),d=s.d/10*25;ctx.fillRect(-7,-d/2-a/2,14,a);ctx.fillRect(-7,d/2-a/2,14,a)}
+  if(s.type==='circle'){ctx.beginPath();ctx.arc(0,0,Math.max(2,s.r/10*25),0,Math.PI*2);ctx.fill()}
+  if(s.type==='grating'||s.type==='array'){for(let i=0;i<Math.min(16,Math.max(1,s.count));i++){let yy=(i-(s.count-1)/2)*(s.d||s.r*2)/10*10;ctx.fillRect(-7,yy-2,14,4)}}
+  ctx.restore();
+ });
+ // screen and photon-like impacts
+ ctx.fillStyle='#111d2c';ctx.strokeStyle='#64748b';ctx.fillRect(endX,mid-62,9,124);ctx.strokeRect(endX,mid-62,9,124);
+ for(let i=0;i<Math.min(260,state.photons.length);i++){const p=state.photons[i];const yy=mid+(p.y||0)*35;ctx.fillStyle=col;ctx.globalAlpha=.25+((i%5)/7);ctx.beginPath();ctx.arc(endX-3,yy,1.3+(i%3)*.45,0,Math.PI*2);ctx.fill()}
+ ctx.globalAlpha=1;
+ ctx.fillStyle='#cbd5e1';ctx.font='12px Heebo, sans-serif';ctx.textAlign='center';
+ ctx.fillText('לייזר',originX,mid+55);ctx.fillText('מסך',endX,mid+78);
+ ctx.textAlign='right';ctx.fillStyle='#fbbf24';ctx.fillText('תצוגת גיבוי — ספריית התלת־ממד לא נטענה',w-14,22);
+}
 function init3D(){
+ if(!window.THREE){threeUnavailable=true;drawFallback3D();$('sceneStatus').textContent='מצב גיבוי פעיל · ספריית 3D לא נטענה';return}
+ try{
  const canvas=$('threeView');renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;
  scene=new THREE.Scene();scene.background=new THREE.Color('#080d16');
  camera=new THREE.PerspectiveCamera(45,canvas.clientWidth/canvas.clientHeight,.01,100);camera.position.set(1.9,2.2,3.4);camera.lookAt(0,0,.8);
@@ -278,6 +321,7 @@ function init3D(){
  const aperture=new THREE.Mesh(new THREE.CircleGeometry(.035,32),new THREE.MeshBasicMaterial({color:0xff3838}));aperture.position.set(0,0,.006);laserGroup.add(aperture);
  const label=new THREE.Mesh(new THREE.BoxGeometry(.19,.035,.003),new THREE.MeshBasicMaterial({color:0x94a3b8}));label.position.set(0,.113,-.30);laserGroup.add(label);
  scene.add(new THREE.AmbientLight(0xffffff,.35));
+ }catch(err){threeUnavailable=true;renderer=null;scene=null;drawFallback3D();$('sceneStatus').textContent='מצב גיבוי פעיל · '+err.message}
 }
 function clearGroup(group){while(group.children.length){const o=group.children.pop();if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}}}
 function makeSlideMesh(s){
@@ -296,7 +340,7 @@ function makeSlideMesh(s){
  return group;
 }
 function renderScene(){
- if(!scene)return;
+ if(!scene){drawFallback3D();return}
  for(const [id,g] of objects){scene.remove(g);clearGroup(g)}objects.clear();
  state.slides.forEach(s=>{const g=makeSlideMesh(s);scene.add(g);objects.set(s.id,g)});
  const maxZ=Math.max(state.screenDistance,.4);
@@ -312,11 +356,12 @@ function renderScene(){
  $('sceneStatus').textContent=`${state.slides.length} רכיבים · מסך ${fmt(state.screenDistance,2)}m`;
 }
 function animate3D(){
- requestAnimationFrame(animate3D);if(!renderer)return;
+ requestAnimationFrame(animate3D);
+ if(!renderer){if(threeUnavailable)drawFallback3D();return}
  state.phase+=.012;
  renderer.render(scene,camera);
 }
-function resize3D(){if(!renderer)return;const c=$('threeView');renderer.setSize(c.clientWidth,c.clientHeight,false);camera.aspect=c.clientWidth/c.clientHeight;camera.updateProjectionMatrix()}
+function resize3D(){if(!renderer){if(threeUnavailable)drawFallback3D();return;}const c=$('threeView');renderer.setSize(c.clientWidth,c.clientHeight,false);camera.aspect=c.clientWidth/c.clientHeight;camera.updateProjectionMatrix()}
 function drawWave(){
  const c=$('waveCanvas'),ctx=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight,dpr=Math.min(devicePixelRatio,2);c.width=w*dpr;c.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#080d16';ctx.fillRect(0,0,w,h);
  const margin=24,usable=w-2*margin,zMax=Math.max(.3,state.screenDistance),scale=usable/zMax;
