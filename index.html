@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.5" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ניסוי שני הסדקים עם לייזר — סימולציה אינטראקטיבית</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -251,10 +251,10 @@
               <label for="inputL" class="text-xs sm:text-sm text-slate-300">
                 מרחק למסך <span class="ltr-num text-sky-300 font-semibold">L</span> (מטר)
               </label>
-              <input id="inputL" type="number" step="any" min="0.01" value="1.0"
+              <input id="inputL" type="number" step="any" min="0.01" value="1.5"
                 class="w-24 ltr-num text-sm bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white focus:outline-none focus:border-sky-400 text-center" />
             </div>
-            <input id="sliderL" type="range" min="0.1" max="5.0" step="0.05" value="1.0" class="w-full" />
+            <input id="sliderL" type="range" min="0.1" max="5.0" step="0.05" value="1.5" class="w-full" />
           </div>
 
           <hr class="border-lab-border" />
@@ -401,7 +401,7 @@
       a: 0.013,         // slit width (mm)
       d: 0.06,          // slit separation center-to-center (mm)
       lambda: 632.8,    // wavelength (nm)
-      L: 1.0,           // screen distance (m)
+      L: 1.5,           // screen distance (m)
       mode: 'double',   // 'double' | 'single' | 'whichway'
       overlapMode: 'physical', // 'physical' | 'math'
       viewWidthMm: 80,  // full width shown on screen & graph (mm)
@@ -551,79 +551,195 @@
     // =========================================================
     // 4. Renderers
     // =========================================================
-    function renderScreen(rgb) {
-      const { ctx, w, h } = prepCanvas(el.screenCanvas);
-      ctx.fillStyle = '#040507';
-      ctx.fillRect(0, 0, w, h);
 
-      const rulerH = 26;
-      const beamH = h - rulerH;
-      const halfW = state.viewWidthMm / 2;
+function renderScreen(rgb) {
+  const { ctx, w, h } = prepCanvas(el.screenCanvas);
 
-      // Draw pixel columns across beam area
-      const imgData = ctx.createImageData(w, 1);
-      for (let x = 0; x < w; x++) {
-        const yMm = -halfW + (x / (w - 1)) * state.viewWidthMm;
-        const { intensity } = computeIntensity(yMm);
-        // Apply brightness & gentle perceptual gamma so faint outer fringes are visible
-        const vis = Math.min(1, Math.pow(intensity * state.brightness, 0.55));
-        const idx = x * 4;
-        // Slight core white-out at very high intensity for realism
-        const whiteBoost = vis > 0.85 ? (vis - 0.85) * 2.2 : 0;
-        imgData.data[idx]     = Math.min(255, Math.round(rgb.r * vis + 255 * whiteBoost * 0.45));
-        imgData.data[idx + 1] = Math.min(255, Math.round(rgb.g * vis + 255 * whiteBoost * 0.45));
-        imgData.data[idx + 2] = Math.min(255, Math.round(rgb.b * vis + 255 * whiteBoost * 0.45));
-        imgData.data[idx + 3] = 255;
-      }
+  ctx.fillStyle = '#020306';
+  ctx.fillRect(0, 0, w, h);
 
-      // Copy 1D row to offscreen strip and stretch vertically with a soft Gaussian vertical profile
-      const off = document.createElement('canvas');
-      off.width = w;
-      off.height = 1;
-      off.getContext('2d').putImageData(imgData, 0, 0);
+  const rulerH = 26;
+  const beamH = h - rulerH;
+  const halfW = state.viewWidthMm / 2;
+  const centerY = beamH / 2;
 
-      // Draw beam horizontally stretched
-      ctx.drawImage(off, 0, 0, w, beamH);
+  // Dark screen background
+  ctx.fillStyle = '#030407';
+  ctx.fillRect(0, 0, w, beamH);
 
-      // Apply subtle vertical vignette to simulate real laser beam height
-      const grad = ctx.createLinearGradient(0, 0, 0, beamH);
-      grad.addColorStop(0, 'rgba(0,0,0,0.92)');
-      grad.addColorStop(0.28, 'rgba(0,0,0,0.22)');
-      grad.addColorStop(0.5, 'rgba(0,0,0,0)');
-      grad.addColorStop(0.72, 'rgba(0,0,0,0.22)');
-      grad.addColorStop(1, 'rgba(0,0,0,0.92)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, beamH);
+  // Calculate the actual interference intensity
+  // at many positions across the screen.
+  const samples = Math.max(1200, w * 4);
+  const intensities = new Float64Array(samples + 1);
 
-      // Draw millimeter ruler at the bottom
-      ctx.fillStyle = '#0d1118';
-      ctx.fillRect(0, beamH, w, rulerH);
-      ctx.strokeStyle = '#334155';
-      ctx.beginPath();
-      ctx.moveTo(0, beamH);
-      ctx.lineTo(w, beamH);
-      ctx.stroke();
+  for (let i = 0; i <= samples; i++) {
+    const yMm = -halfW +
+      (i / samples) * state.viewWidthMm;
 
-      const stepMm = pickTickStep(state.viewWidthMm, 8);
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '11px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
+    intensities[i] = computeIntensity(yMm).intensity;
+  }
 
-      for (let mm = Math.ceil(-halfW / stepMm) * stepMm; mm <= halfW; mm += stepMm) {
-        const px = ((mm + halfW) / state.viewWidthMm) * w;
-        ctx.strokeStyle = mm === 0 ? '#e2e8f0' : '#475569';
-        ctx.beginPath();
-        ctx.moveTo(px, beamH);
-        ctx.lineTo(px, beamH + (mm === 0 ? 9 : 6));
-        ctx.stroke();
-        if (px > 18 && px < w - 18) {
-          ctx.fillStyle = mm === 0 ? '#f8fafc' : '#94a3b8';
-          const label = mm > 0 ? `+${mm}` : `${mm}`;
-          ctx.fillText(label, px, beamH + 9);
-        }
-      }
+  // Find individual interference maxima.
+  // Each maximum becomes a localized laser spot.
+  const spots = [];
+
+  for (let i = 1; i < samples; i++) {
+    const current = intensities[i];
+
+    if (
+      current > intensities[i - 1] &&
+      current >= intensities[i + 1] &&
+      current > 0.008
+    ) {
+      const x = (i / samples) * w;
+
+      spots.push({
+        x,
+        intensity: current
+      });
     }
+  }
+
+  // Draw a very subtle central beam reference.
+  const beamGlow = ctx.createLinearGradient(
+    0, centerY - 20, 0, centerY + 20
+  );
+
+  beamGlow.addColorStop(0, 'rgba(255,255,255,0)');
+  beamGlow.addColorStop(0.5, `rgba(${rgb.r},${rgb.g},${rgb.b},0.035)`);
+  beamGlow.addColorStop(1, 'rgba(255,255,255,0)');
+
+  ctx.fillStyle = beamGlow;
+  ctx.fillRect(0, centerY - 20, w, 40);
+
+  // Draw each interference maximum as a glowing spot.
+  for (const spot of spots) {
+    const strength = Math.min(
+      1,
+      Math.pow(spot.intensity * state.brightness, 0.55)
+    );
+
+    if (strength < 0.025) continue;
+
+    // Spot size depends on its intensity.
+    const radius = 2.0 + 3.2 * Math.sqrt(strength);
+
+    // Soft surrounding glow.
+    const glowRadius = radius * 3.2;
+
+    const glow = ctx.createRadialGradient(
+      spot.x, centerY, 0,
+      spot.x, centerY, glowRadius
+    );
+
+    glow.addColorStop(
+      0,
+      `rgba(${rgb.r},${rgb.g},${rgb.b},${0.38 * strength})`
+    );
+
+    glow.addColorStop(
+      0.35,
+      `rgba(${rgb.r},${rgb.g},${rgb.b},${0.14 * strength})`
+    );
+
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(
+      spot.x,
+      centerY,
+      glowRadius,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
+    // Bright central laser spot.
+    const core = ctx.createRadialGradient(
+      spot.x - radius * 0.2,
+      centerY - radius * 0.2,
+      0,
+      spot.x,
+      centerY,
+      radius
+    );
+
+    core.addColorStop(
+      0,
+      `rgba(255,255,255,${0.95 * strength})`
+    );
+
+    core.addColorStop(
+      0.35,
+      `rgba(${rgb.r},${rgb.g},${rgb.b},${0.95 * strength})`
+    );
+
+    core.addColorStop(
+      1,
+      `rgba(${rgb.r},${rgb.g},${rgb.b},${0.55 * strength})`
+    );
+
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(
+      spot.x,
+      centerY,
+      radius,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
+
+  // Draw a faint center reference.
+  ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(w / 2, 0);
+  ctx.lineTo(w / 2, beamH);
+  ctx.stroke();
+
+  // Millimeter ruler.
+  ctx.fillStyle = '#0d1118';
+  ctx.fillRect(0, beamH, w, rulerH);
+
+  ctx.strokeStyle = '#334155';
+  ctx.beginPath();
+  ctx.moveTo(0, beamH);
+  ctx.lineTo(w, beamH);
+  ctx.stroke();
+
+  const stepMm = pickTickStep(state.viewWidthMm, 8);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '11px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+
+  for (
+    let mm = Math.ceil(-halfW / stepMm) * stepMm;
+    mm <= halfW;
+    mm += stepMm
+  ) {
+    const px = ((mm + halfW) / state.viewWidthMm) * w;
+
+    ctx.strokeStyle = mm === 0 ? '#e2e8f0' : '#475569';
+
+    ctx.beginPath();
+    ctx.moveTo(px, beamH);
+    ctx.lineTo(px, beamH + (mm === 0 ? 9 : 6));
+    ctx.stroke();
+
+    if (px > 18 && px < w - 18) {
+      ctx.fillStyle = mm === 0 ? '#f8fafc' : '#94a3b8';
+
+      const label = mm > 0 ? `+${mm}` : `${mm}`;
+
+      ctx.fillText(label, px, beamH + 9);
+    }
+  }
+}
 
     function renderGraph(rgb) {
       const { ctx, w, h } = prepCanvas(el.graphCanvas);
@@ -989,8 +1105,9 @@
     el.overlapPhysicalBtn.addEventListener('click', () => setOverlapMode('physical'));
     el.overlapMathBtn.addEventListener('click', () => setOverlapMode('math'));
 
-    el.presetNormal.addEventListener('click', () => applyPreset(0.013, 0.06, 632.8, 1.0, 80));
-    el.presetSlide6.addEventListener('click', () => applyPreset(0.37, 0.19, 632.8, 1.0, 40));
+    el.presetNormal.addEventListener('click', () => applyPreset(0.013, 0.06, 632.8, 1.5, 80));
+
+    el.presetSlide6.addEventListener('click', () => applyPreset(0.37, 0.19, 632.8, 1.5, 40));
 
     window.addEventListener('resize', () => updateUI());
 
